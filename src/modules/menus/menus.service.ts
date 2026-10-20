@@ -109,8 +109,11 @@ export class MenusService {
     }
 
     if (input.simpleProductsOnly) {
+      // Les produits particuliers ne sont pas rattachés à un restaurant.
+      // On ne force pas `restaurantId: null` ici pour qu'un produit mal
+      // rattaché reste visible dans « Produits simples » au lieu de
+      // disparaître de toutes les listes.
       where.kind = MenuItemKind.SIMPLE_PRODUCT;
-      where.restaurantId = null;
     } else if (input.restaurantDishesOnly) {
       where.kind = MenuItemKind.RESTAURANT_DISH;
     } else if (input.kind) {

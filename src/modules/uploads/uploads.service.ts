@@ -39,7 +39,7 @@ const EXTENSIONS: Record<string, string> = {
   'image/gif': '.gif',
 };
 
-export const MAX_UPLOAD_SIZE = 5 * 1024 * 1024; // 5 Mo
+export const MAX_UPLOAD_SIZE = 10 * 1024 * 1024; // 10 Mo
 
 @Injectable()
 export class UploadsService implements OnModuleInit {
