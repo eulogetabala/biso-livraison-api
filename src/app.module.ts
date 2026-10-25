@@ -49,7 +49,11 @@ import configuration, { AppConfig } from './config/configuration';
           skipIf: (context) => {
             if (context.getType() !== 'http') return false;
             const req = context.switchToHttp().getRequest<{ path?: string }>();
-            return req.path === '/health' || req.path === '/';
+            return (
+              req.path === '/health' ||
+              req.path === '/health/ready' ||
+              req.path === '/'
+            );
           },
           throttlers: [
             { name: 'default', ttl: throttler.defaultTtlMs, limit: throttler.defaultLimit },

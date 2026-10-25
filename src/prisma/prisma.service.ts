@@ -44,8 +44,8 @@ export class PrismaService extends PrismaClient implements OnModuleInit, OnModul
       await this.$connect();
     } catch (error) {
       // Ne pas faire planter le démarrage si la base est momentanément
-      // injoignable : le service reste up, `/health` remonte `database: down`
-      // et Prisma retentera la connexion à la prochaine requête.
+      // injoignable : le service reste up, `/health` reste en 200 avec
+      // `database: down` / `status: degraded`, et Prisma retentera plus tard.
       this.logger.error(
         `Connexion initiale à la base impossible — ${
           error instanceof Error ? error.message : String(error)

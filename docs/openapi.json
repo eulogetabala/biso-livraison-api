@@ -3,7 +3,7 @@
   "paths": {
     "/uploads/image": {
       "post": {
-        "description": "Enregistre une image (JPEG, PNG, WebP, GIF) et retourne son URL publique. Taille maximale : 5 Mo. Authentification JWT requise.",
+        "description": "Enregistre une image (JPEG, PNG, WebP, GIF) et retourne son URL publique. Taille maximale : 10 Mo. Authentification JWT requise.",
         "operationId": "UploadsController_uploadImage",
         "parameters": [],
         "requestBody": {
@@ -72,7 +72,7 @@
     },
     "/health": {
       "get": {
-        "description": "Endpoint de supervision (load balancer, CI, monitoring). Retourne le statut du service, la version déployée et l’état Postgres.",
+        "description": "Toujours HTTP 200 si le process Nest écoute — même si Postgres est down (`status: degraded`). Requis par Render free : un 503 ici bloque le réveil sur l’écran « APPLICATION LOADING ».",
         "operationId": "HealthController_check",
         "parameters": [],
         "responses": {
@@ -87,7 +87,30 @@
             }
           }
         },
-        "summary": "Vérifier l’état du service",
+        "summary": "Liveness (load balancer)",
+        "tags": [
+          "Health"
+        ]
+      }
+    },
+    "/health/ready": {
+      "get": {
+        "description": "HTTP 200 seulement si Postgres répond. Utiliser pour CI / monitoring profond.",
+        "operationId": "HealthController_ready",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HealthResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Readiness (base obligatoire)",
         "tags": [
           "Health"
         ]

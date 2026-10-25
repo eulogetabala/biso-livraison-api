@@ -18,15 +18,7 @@ export class HealthController {
 
   constructor(private readonly prisma: PrismaService) {}
 
-  @Get()
-  @ApiOperation({
-    summary: 'Vérifier l’état du service',
-    description:
-      'Endpoint de supervision (load balancer, CI, monitoring). ' +
-      'Retourne le statut du service, la version déployée et l’état Postgres.',
-  })
-  @ApiOkResponse({ type: HealthResponseDto })
-  async check(): Promise<HealthResponseDto> {
+  private async probe(): Promise<HealthResponseDto> {
     let database: HealthResponseDto['database'] = 'ok';
 
     try {
@@ -40,18 +32,40 @@ export class HealthController {
       );
     }
 
-    const payload: HealthResponseDto = {
+    return {
       status: database === 'ok' ? 'ok' : 'degraded',
       service: 'biso-livraison-api',
       version: process.env.npm_package_version ?? '0.0.1',
       timestamp: new Date().toISOString(),
       database,
     };
+  }
 
-    if (database !== 'ok') {
+  @Get()
+  @ApiOperation({
+    summary: 'Liveness (load balancer)',
+    description:
+      'Toujours HTTP 200 si le process Nest écoute — même si Postgres est down ' +
+      '(`status: degraded`). Requis par Render free : un 503 ici bloque le réveil ' +
+      'sur l’écran « APPLICATION LOADING ».',
+  })
+  @ApiOkResponse({ type: HealthResponseDto })
+  async check(): Promise<HealthResponseDto> {
+    return this.probe();
+  }
+
+  @Get('ready')
+  @ApiOperation({
+    summary: 'Readiness (base obligatoire)',
+    description:
+      'HTTP 200 seulement si Postgres répond. Utiliser pour CI / monitoring profond.',
+  })
+  @ApiOkResponse({ type: HealthResponseDto })
+  async ready(): Promise<HealthResponseDto> {
+    const payload = await this.probe();
+    if (payload.database !== 'ok') {
       throw new ServiceUnavailableException(payload);
     }
-
     return payload;
   }
 }
