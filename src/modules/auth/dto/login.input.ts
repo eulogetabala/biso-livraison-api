@@ -1,12 +1,15 @@
 import { Field, InputType } from '@nestjs/graphql';
-import { IsEmail, IsNotEmpty, IsString } from 'class-validator';
+import { IsNotEmpty, IsString, Matches } from 'class-validator';
 
 @InputType()
 export class LoginInput {
   @Field()
-  @IsEmail()
+  @IsString()
   @IsNotEmpty()
-  email: string;
+  @Matches(/^\+?[0-9\s.-]{6,20}$/, {
+    message: 'phone must be a valid phone number',
+  })
+  phone: string;
 
   @Field()
   @IsString()

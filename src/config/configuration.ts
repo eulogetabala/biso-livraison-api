@@ -13,6 +13,11 @@ export interface AppConfig {
   };
   database: {
     url: string;
+    poolMax: number;
+  };
+  throttler: {
+    defaultLimit: number;
+    defaultTtlMs: number;
   };
   jwt: {
     secret: string;
@@ -34,6 +39,14 @@ export interface AppConfig {
     projectId: string;
     clientEmail: string;
     privateKey: string;
+  };
+  twilio: {
+    accountSid: string;
+    authToken: string;
+    fromNumber: string;
+    verifyServiceSid: string;
+    verifyFriendlyName: string;
+    allowTestOtp: boolean;
   };
   uploads: {
     directory: string;
@@ -58,6 +71,11 @@ export default (): AppConfig => {
     },
     database: {
       url: process.env.DATABASE_URL ?? '',
+      poolMax: parseInt(process.env.DB_POOL_MAX ?? '10', 10),
+    },
+    throttler: {
+      defaultLimit: parseInt(process.env.THROTTLE_DEFAULT_LIMIT ?? '120', 10),
+      defaultTtlMs: parseInt(process.env.THROTTLE_DEFAULT_TTL_MS ?? '60000', 10),
     },
     jwt: {
       secret: jwtSecret,
@@ -79,6 +97,16 @@ export default (): AppConfig => {
       projectId: process.env.FIREBASE_PROJECT_ID ?? '',
       clientEmail: process.env.FIREBASE_CLIENT_EMAIL ?? '',
       privateKey: process.env.FIREBASE_PRIVATE_KEY ?? '',
+    },
+    twilio: {
+      accountSid: process.env.TWILIO_ACCOUNT_SID ?? '',
+      authToken: process.env.TWILIO_AUTH_TOKEN ?? '',
+      fromNumber: process.env.TWILIO_FROM_NUMBER ?? '',
+      verifyServiceSid: process.env.TWILIO_VERIFY_SERVICE_SID ?? '',
+      verifyFriendlyName: process.env.TWILIO_VERIFY_FRIENDLY_NAME ?? 'Biso Livraison',
+      allowTestOtp:
+        process.env.ALLOW_TEST_OTP === 'true' ||
+        (process.env.NODE_ENV ?? 'development') !== 'production',
     },
     uploads: {
       directory: process.env.UPLOAD_DIR ?? 'public/uploads',

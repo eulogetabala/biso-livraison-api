@@ -8,12 +8,14 @@ export interface LoginResult {
   accessToken: string;
   user: {
     id: string;
-    email: string;
+    email: string | null;
     firstName: string;
     lastName: string;
     phone: string;
     avatarUrl: string | null;
     role: string;
+    createdAt: Date;
+    updatedAt: Date;
   };
 }
 
@@ -29,6 +31,7 @@ export class AuthService {
 
     const payload = {
       sub: user.id,
+      phone: user.phone,
       email: user.email,
       role: user.role,
     };
@@ -45,13 +48,15 @@ export class AuthService {
         phone: user.phone,
         avatarUrl: user.avatarUrl,
         role: user.role,
+        createdAt: user.createdAt,
+        updatedAt: user.updatedAt,
       },
     };
   }
 
   async validateUser(input: LoginInput) {
     const user = await this.prisma.user.findUnique({
-      where: { email: input.email },
+      where: { phone: input.phone },
     });
 
     if (!user) {
@@ -62,6 +67,10 @@ export class AuthService {
 
     if (!passwordValid) {
       throw new UnauthorizedException('Invalid credentials');
+    }
+
+    if (user.isBlocked) {
+      throw new UnauthorizedException('Account blocked');
     }
 
     return user;

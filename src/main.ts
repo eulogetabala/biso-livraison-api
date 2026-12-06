@@ -1,16 +1,35 @@
 import { NestFactory } from '@nestjs/core';
 import { ValidationPipe } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { NestExpressApplication } from '@nestjs/platform-express';
+import { SwaggerModule } from '@nestjs/swagger';
 import { join } from 'path';
+import { writeFileSync, mkdirSync, existsSync } from 'fs';
 import { AppModule } from './app.module';
 import { LoggingInterceptor } from './common/interceptors/logging.interceptor';
+import { buildSwaggerDocument } from './common/swagger/swagger.config';
+import { AppConfig } from './config/configuration';
 
 async function bootstrap() {
   const app = await NestFactory.create<NestExpressApplication>(AppModule);
+  app.enableShutdownHooks();
 
-  // Servir les fichiers uploadés (images restaurants, menus, avatars).
-  // Un fichier dans public/uploads/x.jpg est accessible via /uploads/x.jpg
+  const configService = app.get(ConfigService<AppConfig>);
+  const uploads = configService.getOrThrow<AppConfig['uploads']>('uploads');
+
+  const corsOrigins = (process.env.CORS_ORIGINS ?? 'http://localhost:5173,http://127.0.0.1:5173')
+    .split(',')
+    .map((origin) => origin.trim())
+    .filter(Boolean);
+
+  app.enableCors({
+    origin: corsOrigins,
+    credentials: true,
+  });
+
+  // Assets statiques + uploads (Render : disque persistant via UPLOAD_DIR)
   app.useStaticAssets(join(process.cwd(), 'public'));
+  app.useStaticAssets(uploads.directory, { prefix: '/uploads' });
 
   app.useGlobalPipes(
     new ValidationPipe({
@@ -20,6 +39,21 @@ async function bootstrap() {
   );
 
   app.useGlobalInterceptors(new LoggingInterceptor());
+
+  // ── Swagger / OpenAPI (endpoints REST) ──────────────────────────────
+  const swaggerConfig = buildSwaggerDocument();
+  const document = SwaggerModule.createDocument(app, swaggerConfig);
+  SwaggerModule.setup('api/docs', app, document, {
+    jsonDocumentUrl: 'api/docs-json',
+    customSiteTitle: 'Biso Livraison API',
+  });
+
+  const docsDir = join(process.cwd(), 'docs');
+  if (!existsSync(docsDir)) mkdirSync(docsDir, { recursive: true });
+  writeFileSync(
+    join(docsDir, 'openapi.json'),
+    JSON.stringify(document, null, 2),
+  );
 
   const port = parseInt(process.env.PORT ?? '3001', 10);
   await app.listen(port);
