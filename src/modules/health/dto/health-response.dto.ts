@@ -13,6 +13,7 @@ export class HealthResponseDto {
   @ApiProperty({ example: '2026-08-26T15:00:00.000Z' })
   timestamp: string;
 
-  @ApiProperty({ example: 'ok', enum: ['ok', 'down'] })
-  database: 'ok' | 'down';
+  /** Renseigné par /health/ready seulement. */
+  @ApiProperty({ example: 'ok', enum: ['ok', 'down'], required: false })
+  database?: 'ok' | 'down';
 }

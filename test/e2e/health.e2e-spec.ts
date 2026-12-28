@@ -19,9 +19,15 @@ describe('Health (e2e)', () => {
     expect(res.body).toMatchObject({
       status: 'ok',
       service: 'biso-livraison-api',
-      database: 'ok',
     });
+    expect(res.body.database).toBeUndefined();
     expect(res.body.timestamp).toBeDefined();
     expect(res.body.version).toBeDefined();
+  });
+
+  it('GET /health/ready → vérifie la base', async () => {
+    const res = await request(app.getHttpServer()).get('/health/ready').expect(200);
+
+    expect(res.body).toMatchObject({ status: 'ok', database: 'ok' });
   });
 });

@@ -33,6 +33,14 @@ import { CmsModule } from './modules/cms/cms.module';
 import { HealthModule } from './modules/health/health.module';
 import configuration, { AppConfig } from './config/configuration';
 
+/** Les erreurs HTTP volontaires (401, 409, 429…) gardent leur message. */
+function isUnexpectedError(extensions: Record<string, unknown>): boolean {
+  if (extensions.code !== 'INTERNAL_SERVER_ERROR') return false;
+  const original = extensions.originalError as { statusCode?: number } | undefined;
+  const status = original?.statusCode ?? (extensions.status as number | undefined);
+  return status == null || status >= 500;
+}
+
 @Module({
   imports: [
     ConfigModule.forRoot({
@@ -92,6 +100,13 @@ import configuration, { AppConfig } from './config/configuration';
             const extensions = { ...error.extensions };
             if (isProduction) {
               delete extensions.stacktrace;
+              // Erreur imprévue (base, bug) : le détail reste dans les logs serveur.
+              if (isUnexpectedError(extensions)) {
+                return {
+                  message: 'Service momentanément indisponible. Réessayez dans un instant.',
+                  extensions: { code: 'INTERNAL_SERVER_ERROR' },
+                };
+              }
             }
             return {
               message: error.message,

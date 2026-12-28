@@ -18,6 +18,14 @@ export class HealthController {
 
   constructor(private readonly prisma: PrismaService) {}
 
+  private info() {
+    return {
+      service: 'biso-livraison-api',
+      version: process.env.npm_package_version ?? '0.0.1',
+      timestamp: new Date().toISOString(),
+    };
+  }
+
   private async probe(): Promise<HealthResponseDto> {
     let database: HealthResponseDto['database'] = 'ok';
 
@@ -34,9 +42,7 @@ export class HealthController {
 
     return {
       status: database === 'ok' ? 'ok' : 'degraded',
-      service: 'biso-livraison-api',
-      version: process.env.npm_package_version ?? '0.0.1',
-      timestamp: new Date().toISOString(),
+      ...this.info(),
       database,
     };
   }
@@ -45,13 +51,13 @@ export class HealthController {
   @ApiOperation({
     summary: 'Liveness (load balancer)',
     description:
-      'Toujours HTTP 200 si le process Nest écoute — même si Postgres est down ' +
-      '(`status: degraded`). Requis par Render free : un 503 ici bloque le réveil ' +
-      'sur l’écran « APPLICATION LOADING ».',
+      'HTTP 200 si le process Nest écoute. N’interroge volontairement pas Postgres : ' +
+      'Render appelle cette route en continu, ce qui empêcherait la base Neon de se ' +
+      'mettre en veille et épuiserait son quota. Pour tester la base : /health/ready.',
   })
   @ApiOkResponse({ type: HealthResponseDto })
-  async check(): Promise<HealthResponseDto> {
-    return this.probe();
+  check(): HealthResponseDto {
+    return { status: 'ok', ...this.info() };
   }
 
   @Get('ready')
