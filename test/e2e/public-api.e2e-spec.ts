@@ -34,16 +34,27 @@ describe('Public API — Restaurants & Menus (e2e)', () => {
     expect(body.data.searchRestaurants.pageInfo.currentPage).toBe(1);
   });
 
-  it('restaurants → liste paginée', async () => {
+  it('restaurants (liste back-office) → exige une connexion admin/partenaire', async () => {
+    const body = await gql(
+      app,
+      `query Restaurants($page: Int, $limit: Int) {
+        restaurants(page: $page, limit: $limit) { items { id } }
+      }`,
+      { page: 1, limit: 5 },
+    );
+    expect(body.errors?.length).toBeGreaterThan(0);
+  });
+
+  it('searchRestaurants (catalogue public) → liste paginée', async () => {
     const body = await gql<{
-      restaurants: {
+      searchRestaurants: {
         items: Array<{ id: string }>;
         pageInfo: { totalItems: number };
       };
     }>(
       app,
-      `query Restaurants($page: Int, $limit: Int) {
-        restaurants(page: $page, limit: $limit) {
+      `query Search($page: Int, $limit: Int) {
+        searchRestaurants(page: $page, limit: $limit) {
           items { id name }
           pageInfo { totalItems currentPage }
         }
@@ -51,7 +62,7 @@ describe('Public API — Restaurants & Menus (e2e)', () => {
       { page: 1, limit: 5 },
     );
     expectGqlOk(body);
-    expect(Array.isArray(body.data.restaurants.items)).toBe(true);
+    expect(Array.isArray(body.data.searchRestaurants.items)).toBe(true);
   });
 
   it('searchMenuItems → liste paginée', async () => {

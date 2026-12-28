@@ -47,6 +47,14 @@ import configuration, { AppConfig } from './config/configuration';
         const throttler = configService.getOrThrow<AppConfig['throttler']>('throttler');
         return {
           skipIf: (context) => {
+            // Tests e2e uniquement (jamais en production) : ils enchaînent
+            // des dizaines d'appels OTP/login depuis 127.0.0.1.
+            if (
+              process.env.DISABLE_THROTTLE === 'true' &&
+              process.env.NODE_ENV !== 'production'
+            ) {
+              return true;
+            }
             if (context.getType() !== 'http') return false;
             const req = context.switchToHttp().getRequest<{ path?: string }>();
             return (

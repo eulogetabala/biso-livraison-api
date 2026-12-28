@@ -7,6 +7,7 @@ import {
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import * as bcrypt from 'bcrypt';
+import { randomInt } from 'crypto';
 import { congoPhoneLookupVariants, normalizePhoneE164, validateCongoMobilePhone } from '../../common/utils/phone.util';
 import { AppConfig } from '../../config/configuration';
 import { PrismaService } from '../../prisma/prisma.service';
@@ -16,6 +17,8 @@ import { RequestOtpInput } from './dto/request-otp.input';
 import { ResetPasswordInput } from './dto/reset-password.input';
 import { VerifyOtpInput } from './dto/verify-otp.input';
 import { OtpRequestResult } from './models/otp-request-result.model';
+import { PhoneVerificationResult } from './models/phone-verification-result.model';
+import { PhoneVerificationService } from './phone-verification.service';
 
 const CODE_LENGTH = 6;
 const CODE_TTL_MS = 10 * 60 * 1000;
@@ -43,6 +46,7 @@ export class OtpService implements OnModuleInit {
     private readonly smsService: SmsService,
     private readonly prisma: PrismaService,
     private readonly redis: RedisService,
+    private readonly phoneVerification: PhoneVerificationService,
     configService: ConfigService<AppConfig>,
   ) {
     this.isProduction = configService.getOrThrow<AppConfig['app']>('app').isProduction;
@@ -207,6 +211,17 @@ export class OtpService implements OnModuleInit {
     return this.verifyLocalPendingOrThrow(phone, code);
   }
 
+  /**
+   * Vérifie le code puis délivre un jeton prouvant la possession du numéro,
+   * à transmettre à `createUser` ou `updateProfile`.
+   */
+  async verifyPhone(input: VerifyOtpInput): Promise<PhoneVerificationResult> {
+    await this.verifyOtp(input);
+    const phone = this.key(input.phone);
+    const { token, expiresIn } = this.phoneVerification.issue(phone);
+    return { phone, verificationToken: token, expiresIn };
+  }
+
   async resetPassword(input: ResetPasswordInput): Promise<boolean> {
     await this.verifyOtp({ phone: input.phone, code: input.code });
     const variants = congoPhoneLookupVariants(input.phone);
@@ -220,18 +235,18 @@ export class OtpService implements OnModuleInit {
       where: { id: user.id },
       data: {
         password: await bcrypt.hash(input.password, 10),
+        // Mot de passe réinitialisé : les jetons d'un éventuel voleur meurent.
+        passwordChangedAt: new Date(),
         phoneVerified: true,
       },
     });
     return true;
   }
 
+  /** Code à 6 chiffres via CSPRNG (Math.random est prédictible). */
   private generateCode(): string {
     return String(
-      Math.floor(
-        Math.pow(10, CODE_LENGTH - 1) +
-          Math.random() * 9 * Math.pow(10, CODE_LENGTH - 1),
-      ),
+      randomInt(Math.pow(10, CODE_LENGTH - 1), Math.pow(10, CODE_LENGTH)),
     );
   }
 }

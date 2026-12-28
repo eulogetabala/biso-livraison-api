@@ -20,10 +20,10 @@ services:
     # injoignable) fait échouer tout le déploiement. La synchro du schéma se
     # fait au démarrage (startCommand), de façon non bloquante.
     buildCommand: npm install --omit=peer && npx prisma generate && NODE_OPTIONS=--max-old-space-size=2048 npm run build
-    # db push est tenté à chaque démarrage (timeout 45s) mais n'empêche PAS
+    # Les migrations versionnées (prisma/migrations) sont appliquées à chaque démarrage (timeout 45s) mais n'empêche PAS
     # l'app de booter : sinon une Neon/DB morte bloque le process et Render
     # reste coincé sur « APPLICATION LOADING ». /health reste en 200 (liveness).
-    startCommand: (timeout 45 npx prisma db push || echo "⚠️  prisma db push a échoué ou a timeout — démarrage en mode dégradé"); node dist/main.js
+    startCommand: (timeout 90 sh scripts/migrate-deploy.sh || echo "⚠️  prisma migrate deploy a échoué ou a timeout — démarrage en mode dégradé"); node dist/main.js
     envVars:
       - key: NODE_ENV
         value: production
@@ -37,7 +37,7 @@ services:
       - key: JWT_REFRESH_SECRET
         generateValue: true
       - key: JWT_EXPIRES_IN
-        value: 15m
+        value: 30d
       - key: DB_POOL_MAX
         value: "3"
       - key: UPLOAD_DIR
@@ -57,6 +57,9 @@ services:
         value: biso-livraison
       - key: ALLOW_TEST_OTP
         value: "false"
+      # Render place un proxy devant l'app : rate-limit par vrai client.
+      - key: TRUST_PROXY
+        value: "1"
       - key: THROTTLE_DEFAULT_LIMIT
         value: "120"
       - key: THROTTLE_DEFAULT_TTL_MS
@@ -70,6 +73,12 @@ services:
       - key: TWILIO_VERIFY_SERVICE_SID
         sync: false
       - key: TWILIO_FROM_NUMBER
+        sync: false
+      # Itinéraires et temps estimés (Google Routes, trafic réel).
+      - key: GOOGLE_ROUTES_API_KEY
+        sync: false
+      # Serveur compatible OSRM pour les cartes non Google (facultatif).
+      - key: ROUTING_URL
         sync: false
       - key: SMTP_HOST
         sync: false

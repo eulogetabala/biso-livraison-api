@@ -41,6 +41,33 @@ const EXTENSIONS: Record<string, string> = {
 
 export const MAX_UPLOAD_SIZE = 10 * 1024 * 1024; // 10 Mo
 
+/** Vérifie les « magic bytes » du fichier selon le type annoncé. */
+export function matchesImageSignature(
+  buffer: Buffer | undefined,
+  mimeType: string,
+): boolean {
+  if (!buffer || buffer.length < 4) return false;
+  const startsWith = (bytes: number[], offset = 0) =>
+    bytes.every((b, i) => buffer[offset + i] === b);
+
+  switch (mimeType) {
+    case 'image/jpeg':
+      return startsWith([0xff, 0xd8, 0xff]);
+    case 'image/png':
+      return startsWith([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+    case 'image/gif':
+      return startsWith([0x47, 0x49, 0x46, 0x38]); // GIF8
+    case 'image/webp':
+      return (
+        buffer.length >= 12 &&
+        startsWith([0x52, 0x49, 0x46, 0x46]) && // RIFF
+        startsWith([0x57, 0x45, 0x42, 0x50], 8) // WEBP
+      );
+    default:
+      return false;
+  }
+}
+
 @Injectable()
 export class UploadsService implements OnModuleInit {
   private readonly logger = new Logger(UploadsService.name);
@@ -90,6 +117,14 @@ export class UploadsService implements OnModuleInit {
       throw new BadRequestException(
         `Type de fichier non autorisé : ${file.mimetype}. ` +
           'Types acceptés : jpeg, png, webp, gif.',
+      );
+    }
+
+    // Le Content-Type vient du client : on vérifie la signature réelle du
+    // fichier pour ne pas stocker un HTML/script déguisé en image.
+    if (!matchesImageSignature(file.buffer, file.mimetype)) {
+      throw new BadRequestException(
+        'Le contenu du fichier ne correspond pas à une image valide.',
       );
     }
 

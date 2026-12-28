@@ -6,6 +6,8 @@ import {
 import { DriverProfile, UserRole } from '@prisma/client';
 import * as bcrypt from 'bcrypt';
 import { PrismaService } from '../../prisma/prisma.service';
+import { NOT_DELETED } from '../../common/utils/deleted-user.util';
+import { resolveAdminPhone } from '../../common/utils/admin-phone.util';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { AdminCreateDriverInput } from './dto/admin-create-driver.input';
 import { AdminUpdateDriverInput } from './dto/admin-update-driver.input';
@@ -38,16 +40,27 @@ export class DriversService {
     });
   }
 
-  findAll(): Promise<DriverProfile[]> {
-    return this.prisma.driverProfile.findMany({
-      include: driverInclude,
-      orderBy: { createdAt: 'desc' },
-    });
+  async findAll(): Promise<Array<DriverProfile & { isBusy: boolean }>> {
+    const [profiles, active] = await Promise.all([
+      this.prisma.driverProfile.findMany({
+        where: { user: NOT_DELETED },
+        include: driverInclude,
+        orderBy: { createdAt: 'desc' },
+      }),
+      // Même règle que l'assignation : une livraison non terminée occupe le livreur.
+      this.prisma.delivery.findMany({
+        where: { status: { not: 'DELIVERED' } },
+        select: { driverId: true },
+        distinct: ['driverId'],
+      }),
+    ]);
+    const busyIds = new Set(active.map((delivery) => delivery.driverId));
+    return profiles.map((profile) => ({ ...profile, isBusy: busyIds.has(profile.userId) }));
   }
 
   findAvailable(): Promise<DriverProfile[]> {
     return this.prisma.driverProfile.findMany({
-      where: { isAvailable: true },
+      where: { isAvailable: true, user: NOT_DELETED },
       include: driverInclude,
       orderBy: { createdAt: 'desc' },
     });
@@ -134,14 +147,7 @@ export class DriversService {
   }
 
   async adminCreateDriver(input: AdminCreateDriverInput): Promise<DriverProfile> {
-    const normalizedPhone = input.phone.trim().replace(/\s+/g, '');
-    const existing = await this.prisma.user.findUnique({
-      where: { phone: normalizedPhone },
-    });
-    if (existing) {
-      throw new BadRequestException('Un compte existe déjà avec ce numéro.');
-    }
-
+    const normalizedPhone = await resolveAdminPhone(this.prisma, input.phone);
     const hashedPassword = await bcrypt.hash(input.password, 10);
 
     return this.prisma.$transaction(async (tx) => {
@@ -196,30 +202,24 @@ export class DriversService {
       throw new NotFoundException(`Driver profile ${input.driverId} not found`);
     }
 
-    if (input.phone?.trim()) {
-      const normalizedPhone = input.phone.trim().replace(/\s+/g, '');
-      const existing = await this.prisma.user.findUnique({
-        where: { phone: normalizedPhone },
-      });
-      if (existing && existing.id !== profile.userId) {
-        throw new BadRequestException('Un compte existe déjà avec ce numéro.');
-      }
-    }
+    const normalizedPhone = input.phone?.trim()
+      ? await resolveAdminPhone(this.prisma, input.phone, profile.user)
+      : undefined;
 
     const userData: {
       firstName?: string;
       lastName?: string;
       phone?: string;
       password?: string;
+      passwordChangedAt?: Date;
     } = {};
 
     if (input.firstName?.trim()) userData.firstName = input.firstName.trim();
     if (input.lastName?.trim()) userData.lastName = input.lastName.trim();
-    if (input.phone?.trim()) {
-      userData.phone = input.phone.trim().replace(/\s+/g, '');
-    }
+    if (normalizedPhone) userData.phone = normalizedPhone;
     if (input.password) {
       userData.password = await bcrypt.hash(input.password, 10);
+      userData.passwordChangedAt = new Date(); // révoque les sessions existantes
     }
 
     const profileData: {

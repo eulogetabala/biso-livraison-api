@@ -14,6 +14,7 @@ import {
   User,
   UserRole,
 } from '@prisma/client';
+import { isPositionUsable } from '../../common/utils/gps-freshness.util';
 import { PrismaService } from '../../prisma/prisma.service';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { assertRestaurantAccess } from '../../common/utils/partner-scope.util';
@@ -104,19 +105,19 @@ export class DeliveriesService {
       }
       if (order.status === OrderStatus.CANCELLED) {
         throw new BadRequestException(
-          'Cannot assign a driver to a cancelled order',
+          'Impossible d’assigner un livreur à une commande annulée.',
         );
       }
       if (order.delivery) {
         throw new BadRequestException(
-          'A driver is already assigned to this order',
+          'Un livreur est déjà assigné à cette commande.',
         );
       }
 
       const driver = await this.claimAvailableDriver(tx);
       if (!driver) {
         throw new BadRequestException(
-          'No available driver right now. Please try again later.',
+          'Aucun livreur libre pour le moment. Réessayez plus tard.',
         );
       }
 
@@ -139,16 +140,16 @@ export class DeliveriesService {
         throw new NotFoundException(`Parcel ${parcelId} not found`);
       }
       if (parcel.status === ParcelStatus.CANCELLED || parcel.status === ParcelStatus.DELIVERED) {
-        throw new BadRequestException('Cannot assign a driver to this parcel');
+        throw new BadRequestException('Impossible d’assigner un livreur : ce colis est livré ou annulé.');
       }
       if (parcel.delivery) {
-        throw new BadRequestException('A driver is already assigned to this parcel');
+        throw new BadRequestException('Un livreur est déjà assigné à ce colis.');
       }
 
       const driver = await this.claimAvailableDriver(tx);
       if (!driver) {
         throw new BadRequestException(
-          'No available driver right now. Please try again later.',
+          'Aucun livreur libre pour le moment. Réessayez plus tard.',
         );
       }
 
@@ -172,10 +173,10 @@ export class DeliveriesService {
         throw new NotFoundException(`Parcel ${parcelId} not found`);
       }
       if (parcel.status === ParcelStatus.CANCELLED || parcel.status === ParcelStatus.DELIVERED) {
-        throw new BadRequestException('Cannot assign a driver to this parcel');
+        throw new BadRequestException('Impossible d’assigner un livreur : ce colis est livré ou annulé.');
       }
       if (parcel.delivery) {
-        throw new BadRequestException('A driver is already assigned to this parcel');
+        throw new BadRequestException('Un livreur est déjà assigné à ce colis.');
       }
 
       const delivery = await this.createParcelDelivery(tx, parcelId, driver.id);
@@ -231,12 +232,12 @@ export class DeliveriesService {
       }
       if (order.status === OrderStatus.CANCELLED) {
         throw new BadRequestException(
-          'Cannot assign a driver to a cancelled order',
+          'Impossible d’assigner un livreur à une commande annulée.',
         );
       }
       if (order.delivery) {
         throw new BadRequestException(
-          'A driver is already assigned to this order',
+          'Un livreur est déjà assigné à cette commande.',
         );
       }
 
@@ -306,7 +307,7 @@ export class DeliveriesService {
       throw new BadRequestException('The assigned user is not a driver');
     }
     if (!driver.driverProfile?.isAvailable) {
-      throw new BadRequestException('This driver is not available');
+      throw new BadRequestException('Ce livreur est hors ligne. Choisissez-en un autre.');
     }
 
     const busy = await tx.delivery.findFirst({
@@ -316,7 +317,7 @@ export class DeliveriesService {
       },
     });
     if (busy) {
-      throw new BadRequestException('This driver is already on an active delivery');
+      throw new BadRequestException('Ce livreur a déjà une course en cours. Choisissez-en un autre.');
     }
 
     return driver;
@@ -385,20 +386,10 @@ export class DeliveriesService {
       delivery.id,
       DeliveryStatus.ASSIGNED,
       'Livreur assigné à la commande',
-      order.restaurant?.latitude ?? undefined,
-      order.restaurant?.longitude ?? undefined,
     );
 
-    await this.prisma.driverLocation.upsert({
-      where: { driverId: driver.id },
-      update: { deliveryId: delivery.id },
-      create: {
-        driverId: driver.id,
-        latitude: order.restaurant?.latitude ?? -4.2634,
-        longitude: order.restaurant?.longitude ?? 15.2429,
-        deliveryId: delivery.id,
-      },
-    });
+    // La position du livreur ne vient que du GPS de son téléphone : on n'en
+    // crée jamais une ici, et on ne touche pas à la date de la dernière reçue.
 
     void this.mailService.sendNotification(
       order.user?.email ?? '',
@@ -455,20 +446,7 @@ export class DeliveriesService {
       delivery.id,
       DeliveryStatus.ASSIGNED,
       'Livreur assigné au colis',
-      -4.2634,
-      15.2429,
     );
-
-    await this.prisma.driverLocation.upsert({
-      where: { driverId: driver.id },
-      update: { deliveryId: delivery.id },
-      create: {
-        driverId: driver.id,
-        latitude: -4.2634,
-        longitude: 15.2429,
-        deliveryId: delivery.id,
-      },
-    });
 
     void this.mailService.sendNotification(
       driver.email ?? '',
@@ -589,6 +567,15 @@ export class DeliveriesService {
       );
     }
 
+    if (
+      delivery.order?.status === OrderStatus.CANCELLED ||
+      delivery.parcel?.status === ParcelStatus.CANCELLED
+    ) {
+      throw new BadRequestException(
+        'This order was cancelled: the delivery can no longer be updated',
+      );
+    }
+
     const allowed = ALLOWED_TRANSITIONS[delivery.status];
     if (!allowed.includes(status)) {
       throw new BadRequestException(
@@ -653,9 +640,11 @@ export class DeliveriesService {
       notifyData,
     );
 
-    const driverLoc = await this.prisma.driverLocation.findUnique({
+    const storedLoc = await this.prisma.driverLocation.findUnique({
       where: { driverId: delivery.driverId },
     });
+    const driverLoc =
+      storedLoc && isPositionUsable(storedLoc.updatedAt) ? storedLoc : null;
 
     void this.trackingService.recordMilestone(
       delivery.id,
@@ -668,7 +657,11 @@ export class DeliveriesService {
     if (status === DeliveryStatus.DELIVERED) {
       await this.prisma.driverLocation.updateMany({
         where: { driverId: delivery.driverId },
-        data: { deliveryId: null },
+        data: {
+          deliveryId: null,
+          // Sans ça, Prisma redaterait la position à maintenant.
+          ...(storedLoc ? { updatedAt: storedLoc.updatedAt } : {}),
+        },
       });
     }
 

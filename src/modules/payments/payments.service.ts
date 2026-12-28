@@ -13,6 +13,7 @@ import {
 import { PrismaService } from '../../prisma/prisma.service';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { MailService } from '../mail/mail.service';
+import { formatFcfa } from '../../common/utils/money.util';
 
 const paymentInclude = {
   order: {
@@ -90,12 +91,19 @@ export class PaymentsService {
     }
 
     const updated = await this.prisma.$transaction(async (tx) => {
-      const paid = await tx.payment.update({
-        where: { orderId },
+      // Conditionnel : deux appels simultanés ne peuvent pas encaisser deux fois.
+      const { count } = await tx.payment.updateMany({
+        where: { orderId, status: PaymentStatus.PENDING },
         data: {
           status: PaymentStatus.PAID,
           paidAt: new Date(),
         },
+      });
+      if (count === 0) {
+        throw new BadRequestException('Payment has already been collected');
+      }
+      const paid = await tx.payment.findUniqueOrThrow({
+        where: { orderId },
         include: paymentInclude,
       });
 
@@ -104,7 +112,7 @@ export class PaymentsService {
           userId: payment.order.userId,
           type: NotificationType.PAYMENT,
           title: 'Paiement encaissé',
-          message: `Paiement de ${paid.amount.toFixed(2)} € encaissé à la livraison. Merci !`,
+          message: `Paiement de ${formatFcfa(paid.amount)} encaissé à la livraison. Merci !`,
         },
       });
 
@@ -115,7 +123,7 @@ export class PaymentsService {
       payment.order.user?.email ?? '',
       'PAYMENT',
       'Paiement encaissé',
-      `Le paiement de ${updated.amount.toFixed(2)} € a bien été encaissé à la livraison. Merci pour votre confiance !`,
+      `Le paiement de ${formatFcfa(updated.amount)} a bien été encaissé à la livraison. Merci pour votre confiance !`,
       { orderId, amount: updated.amount },
     );
 

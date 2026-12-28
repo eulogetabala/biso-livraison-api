@@ -118,11 +118,13 @@ export class ParcelsService {
       throw new NotFoundException(`Parcel ${id} not found`);
     }
 
+    // Expéditeur, admin, ou le livreur assigné à ce colis uniquement.
+    // (Un PARTNER n'a aucun lien avec les colis ; un autre livreur non plus.)
     const canView =
       parcel.senderId === currentUser.id ||
       currentUser.role === UserRole.ADMIN ||
-      currentUser.role === UserRole.PARTNER ||
-      currentUser.role === UserRole.DRIVER;
+      (currentUser.role === UserRole.DRIVER &&
+        parcel.delivery?.driverId === currentUser.id);
 
     if (!canView) {
       throw new ForbiddenException('You cannot view this parcel');
@@ -192,6 +194,16 @@ export class ParcelsService {
         currentUser.role !== UserRole.ADMIN
       ) {
         throw new ForbiddenException('You cannot delete this parcel');
+      }
+      // Un colis déjà récupéré par un livreur ne disparaît pas sous ses pieds.
+      if (
+        currentUser.role !== UserRole.ADMIN &&
+        parcel.status !== ParcelStatus.PENDING &&
+        parcel.status !== ParcelStatus.CANCELLED
+      ) {
+        throw new BadRequestException(
+          'This parcel is already being delivered and cannot be deleted',
+        );
       }
       return this.prisma.parcel.delete({ where: { id } });
     });

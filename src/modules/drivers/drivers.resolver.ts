@@ -13,6 +13,26 @@ import { RolesGuard } from '../auth/guards/roles.guard';
 import { Roles } from '../auth/decorators/roles.decorator';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 
+type DriverWithUser = Awaited<ReturnType<DriversService['findOne']>> & {
+  user?: Record<string, unknown> | null;
+};
+
+/**
+ * Un CLIENT ne doit pas obtenir le téléphone / l'email de tous les livreurs.
+ * `phone` est non-nullable dans le schéma et demandé par les builds déjà
+ * publiés : on le vide au lieu de le retirer pour ne pas casser la requête.
+ */
+function sanitizeDriverForViewer<T extends DriverWithUser>(
+  driver: T,
+  viewer: CurrentUser,
+): T {
+  if (viewer.role !== UserRole.CLIENT || !driver.user) return driver;
+  return {
+    ...driver,
+    user: { ...driver.user, phone: '', email: null, expoPushToken: null },
+  };
+}
+
 @Resolver(() => DriverModel)
 export class DriversResolver {
   constructor(private readonly driversService: DriversService) {}
@@ -27,8 +47,11 @@ export class DriversResolver {
   @Query(() => [DriverModel])
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles(UserRole.ADMIN, UserRole.PARTNER, UserRole.CLIENT)
-  availableDrivers() {
-    return this.driversService.findAvailable();
+  async availableDrivers(@CurrentUser() user: CurrentUser) {
+    const drivers = await this.driversService.findAvailable();
+    return drivers.map((d) =>
+      sanitizeDriverForViewer(d as DriverWithUser, user),
+    );
   }
 
   @Query(() => DriverModel)
@@ -41,8 +64,12 @@ export class DriversResolver {
   @Query(() => DriverModel)
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles(UserRole.ADMIN, UserRole.CLIENT)
-  driver(@Args('id', { type: () => ID }) id: string) {
-    return this.driversService.findOne(id);
+  async driver(
+    @Args('id', { type: () => ID }) id: string,
+    @CurrentUser() user: CurrentUser,
+  ) {
+    const driver = await this.driversService.findOne(id);
+    return sanitizeDriverForViewer(driver as DriverWithUser, user);
   }
 
   @Mutation(() => DriverModel)

@@ -40,6 +40,8 @@ export class PushService {
           title: payload.title,
           body: payload.body,
           sound: 'default',
+          // Livraison immédiate, même si le téléphone Android est en veille.
+          priority: 'high',
           data: payload.data ?? {},
         }),
       });
@@ -50,8 +52,9 @@ export class PushService {
         return;
       }
 
-      const result = (await response.json()) as { data?: { status?: string; message?: string }[] };
-      const ticket = result.data?.[0];
+      const result = (await response.json()) as { data?: { status?: string; message?: string } };
+      // Un seul destinataire : Expo renvoie un ticket, pas un tableau.
+      const ticket = result.data;
       if (ticket?.status === 'error') {
         this.logger.warn(`Expo push error: ${ticket.message ?? 'unknown'}`);
       }

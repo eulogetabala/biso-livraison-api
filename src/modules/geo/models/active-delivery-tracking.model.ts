@@ -1,4 +1,4 @@
-import { Field, Float, ID, ObjectType } from '@nestjs/graphql';
+import { Field, Float, ID, Int, ObjectType } from '@nestjs/graphql';
 import { DeliveryStatus, OrderStatus } from '@prisma/client';
 
 @ObjectType()
@@ -38,6 +38,12 @@ export class ActiveDeliveryTrackingModel {
 
   @Field({ nullable: true })
   locationUpdatedAt?: Date;
+
+  @Field(() => Int, {
+    nullable: true,
+    description: 'Seconds since the driver GPS position was received',
+  })
+  locationAgeSeconds?: number;
 
   @Field()
   restaurantName: string;

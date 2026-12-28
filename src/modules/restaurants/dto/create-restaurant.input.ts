@@ -65,8 +65,10 @@ export class CreateRestaurantInput {
 
   @Field({ nullable: true, defaultValue: 0 })
   @IsOptional()
-  @IsNumber()
+  // FCFA : pas de sous-unité → montant entier uniquement.
+  @IsInt()
   @Min(0)
+  @Max(100_000_000)
   deliveryFee?: number;
 
   @Field({ nullable: true, defaultValue: 30 })

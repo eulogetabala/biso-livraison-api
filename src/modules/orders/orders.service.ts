@@ -26,11 +26,51 @@ import {
   partnerOrderRestaurantFilter,
 } from '../../common/utils/partner-scope.util';
 import { MailService } from '../mail/mail.service';
+import { formatFcfa } from '../../common/utils/money.util';
 import { NotificationsService } from '../notifications/notifications.service';
 import { SearchOrdersInput } from './dto/search-orders.input';
 import { ORDER_STATUS_LABELS_FR } from './order-status.labels';
 import { PaginationArgs } from '../../common/dto/pagination.args';
 import { paginate, PaginatedResult } from '../../common/utils/pagination.util';
+
+/**
+ * Machine d'états des commandes. Toute transition absente est refusée
+ * (avant : n'importe quel statut pouvait être forcé, ex. PENDING → DELIVERED).
+ */
+const ORDER_TRANSITIONS: Record<OrderStatus, OrderStatus[]> = {
+  [OrderStatus.PENDING]: [OrderStatus.CONFIRMED, OrderStatus.CANCELLED],
+  [OrderStatus.CONFIRMED]: [OrderStatus.PREPARING, OrderStatus.CANCELLED],
+  [OrderStatus.PREPARING]: [OrderStatus.IN_TRANSIT, OrderStatus.CANCELLED],
+  [OrderStatus.IN_TRANSIT]: [OrderStatus.DELIVERED, OrderStatus.CANCELLED],
+  [OrderStatus.DELIVERED]: [],
+  [OrderStatus.CANCELLED]: [],
+};
+
+/** Ce qu'un rôle a le droit de déclencher (en plus de la machine d'états). */
+function assertRoleCanSetOrderStatus(
+  role: string,
+  from: OrderStatus,
+  to: OrderStatus,
+): void {
+  if (role === UserRole.ADMIN) return;
+
+  if (role === UserRole.DRIVER) {
+    // Le livreur pilote normalement via updateDeliveryStatus ; ici seulement
+    // les étapes de transport.
+    if (to !== OrderStatus.IN_TRANSIT && to !== OrderStatus.DELIVERED) {
+      throw new ForbiddenException('A driver can only move an order in transit or delivered');
+    }
+    return;
+  }
+
+  // PARTNER
+  if (to === OrderStatus.DELIVERED) {
+    throw new ForbiddenException('Only the driver or an admin can mark an order as delivered');
+  }
+  if (to === OrderStatus.CANCELLED && from === OrderStatus.IN_TRANSIT) {
+    throw new ForbiddenException('An order already on its way can only be cancelled by an admin');
+  }
+}
 
 const orderInclude = {
   items: { include: { menuItem: true } },
@@ -112,7 +152,7 @@ export class OrdersService {
       'ORDER',
       'Commande confirmée',
       `Votre commande chez ${order.restaurant?.name ?? 'le restaurant'} est bien reçue. ` +
-        `Montant total : ${order.grandTotal.toFixed(2)} € (paiement à la livraison).`,
+        `Montant total : ${formatFcfa(order.grandTotal)} (paiement à la livraison).`,
       { orderId: order.id, amount: order.grandTotal },
     );
 
@@ -247,10 +287,27 @@ export class OrdersService {
       throw new BadRequestException('A cancelled order cannot be updated');
     }
 
+    if (!ORDER_TRANSITIONS[existing.status].includes(status)) {
+      throw new BadRequestException(
+        `Cannot transition order from ${existing.status} to ${status}`,
+      );
+    }
+    assertRoleCanSetOrderStatus(currentUser.role, existing.status, status);
+
     const order = await this.prisma.$transaction(async (tx) => {
-      const updated = await tx.order.update({
-        where: { id },
+      // Mise à jour conditionnelle : si un autre acteur a changé le statut
+      // entre-temps, on n'écrase pas son changement.
+      const { count } = await tx.order.updateMany({
+        where: { id, status: existing.status },
         data: { status },
+      });
+      if (count === 0) {
+        throw new BadRequestException(
+          'This order was updated by someone else. Refresh and try again.',
+        );
+      }
+      const updated = await tx.order.findUniqueOrThrow({
+        where: { id },
         include: orderInclude,
       });
 
@@ -301,8 +358,8 @@ export class OrdersService {
       void this.mailService.sendNotification(
         existing.user?.email ?? '',
         'ORDER',
-        `Commande ${status.toLowerCase()}`,
-        `Votre commande est passée au statut : ${status}.`,
+        `Commande : ${statusLabel}`,
+        `Votre commande est passée au statut : ${statusLabel}.`,
         { orderId: id },
       );
     }
@@ -351,6 +408,17 @@ export class OrdersService {
     }
 
     const order = await this.prisma.$transaction(async (tx) => {
+      // Conditionnel : si le livreur a démarré entre-temps, on n'annule pas.
+      const { count } = await tx.order.updateMany({
+        where: { id, status: { in: CANCELLABLE_STATUSES } },
+        data: { status: OrderStatus.CANCELLED },
+      });
+      if (count === 0) {
+        throw new BadRequestException(
+          'This order can no longer be cancelled: its status just changed',
+        );
+      }
+
       await tx.payment.updateMany({
         where: { orderId: id, status: PaymentStatus.PENDING },
         data: { status: PaymentStatus.CANCELLED },
@@ -365,9 +433,8 @@ export class OrdersService {
         },
       });
 
-      return tx.order.update({
+      return tx.order.findUniqueOrThrow({
         where: { id },
-        data: { status: OrderStatus.CANCELLED },
         include: orderInclude,
       });
     });
@@ -406,9 +473,13 @@ export class OrdersService {
       throw new BadRequestException('One or more menu items do not exist');
     }
 
+    // Les produits simples (Biso Market) n'appartiennent à aucun restaurant :
+    // `restaurantId` doit être null. Certaines lignes historiques ont cependant
+    // encore l'id du market rattaché, on les tolère tant que l'id correspond au
+    // restaurant de la commande.
     const itemsOutsideRestaurant = menuItems.some((item) => {
       if (item.kind === MenuItemKind.SIMPLE_PRODUCT) {
-        return item.restaurantId !== null;
+        return item.restaurantId !== null && item.restaurantId !== restaurantId;
       }
       return item.restaurantId !== restaurantId;
     });

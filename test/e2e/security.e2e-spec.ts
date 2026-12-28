@@ -2,6 +2,7 @@ import { INestApplication } from '@nestjs/common';
 import { OrderStatus } from '@prisma/client';
 import { createE2eApp, uniquePhone } from '../helpers/app.helper';
 import {
+  getPhoneVerificationToken,
   expectGqlForbidden,
   expectGqlOk,
   gql,
@@ -50,26 +51,82 @@ describe('Security audit (e2e)', () => {
   });
 
   describe('Inscription — pas de contournement OTP', () => {
-    it('createUser force phoneVerified à false', async () => {
-      const phone = uniquePhone('902');
-      const body = await gql<{
-        createUser: { id: string; phoneVerified: boolean };
-      }>(
-        app,
-        `mutation Register($input: CreateUserInput!) {
-          createUser(input: $input) { id phone phoneVerified }
-        }`,
-        {
-          input: {
-            phone,
-            password: 'TestPass123',
-            firstName: 'New',
-            lastName: 'User',
-          },
+    const REGISTER = `mutation Register($input: CreateUserInput!) {
+      createUser(input: $input) { id phone phoneVerified }
+    }`;
+
+    it('createUser avec un jeton bidon → refusé', async () => {
+      const body = await gql(app, REGISTER, {
+        input: {
+          phone: uniquePhone('902'),
+          password: 'TestPass123',
+          firstName: 'New',
+          lastName: 'User',
+          verificationToken: 'not-a-real-token',
         },
-      );
+      });
+      expect(body.errors?.length).toBeGreaterThan(0);
+    });
+
+    it("createUser avec le jeton d'un AUTRE numéro → refusé", async () => {
+      const myPhone = uniquePhone('903');
+      const victimPhone = uniquePhone('904');
+      const token = await getPhoneVerificationToken(app, myPhone);
+      const body = await gql(app, REGISTER, {
+        input: {
+          phone: victimPhone,
+          password: 'TestPass123',
+          firstName: 'Evil',
+          lastName: 'User',
+          verificationToken: token,
+        },
+      });
+      expect(body.errors?.length).toBeGreaterThan(0);
+    });
+
+    it('createUser après OTP → compte créé, numéro vérifié et normalisé', async () => {
+      const phone = uniquePhone('905');
+      const token = await getPhoneVerificationToken(app, phone);
+      // Saisie « humaine » du même numéro : 06 XXX XX XX
+      const national = `0${phone.slice(5)}`;
+      const body = await gql<{
+        createUser: { phone: string; phoneVerified: boolean };
+      }>(app, REGISTER, {
+        input: {
+          phone: national,
+          password: 'TestPass123',
+          firstName: 'New',
+          lastName: 'User',
+          verificationToken: token,
+        },
+      });
       expectGqlOk(body);
-      expect(body.data.createUser.phoneVerified).toBe(false);
+      expect(body.data.createUser.phoneVerified).toBe(true);
+      expect(body.data.createUser.phone).toBe(phone);
+
+      // Même numéro, autre format → doublon refusé
+      const again = await gql(app, REGISTER, {
+        input: {
+          phone,
+          password: 'TestPass123',
+          firstName: 'Dup',
+          lastName: 'User',
+          verificationToken: token,
+        },
+      });
+      expect(again.errors?.length).toBeGreaterThan(0);
+    });
+
+    it('login accepte le numéro au format national (06…)', async () => {
+      const phone = uniquePhone('906');
+      await registerUser(app, {
+        phone,
+        password: 'TestPass123',
+        firstName: 'Fmt',
+        lastName: 'User',
+      });
+      const token = await loginAs(app, `0${phone.slice(5)}`, 'TestPass123');
+      expect(token).toBeTruthy();
     });
   });
 
@@ -188,7 +245,7 @@ describe('Security audit (e2e)', () => {
       expectGqlForbidden(body);
     });
 
-    it('admin peut toujours modifier une commande', async () => {
+    it("machine d'états : même un admin ne peut pas sauter d'étape ni revenir en arrière", async () => {
       if (!foreignOrderId) {
         console.warn('Skip: pas de commande pour test admin');
         return;
@@ -201,20 +258,17 @@ describe('Security audit (e2e)', () => {
       );
       expectGqlOk(peek);
 
-      const body = await gql<{ updateOrderStatus: { id: string; status: string } }>(
+      // Rester sur le même statut n'est pas une transition valide.
+      const body = await gql(
         app,
         `mutation Update($input: UpdateOrderStatusInput!) {
           updateOrderStatus(input: $input) { id status }
         }`,
-        {
-          input: {
-            id: foreignOrderId,
-            status: peek.data.order.status,
-          },
-        },
+        { input: { id: foreignOrderId, status: peek.data.order.status } },
         adminToken,
       );
-      expectGqlOk(body);
+      expect(body.errors?.length).toBeGreaterThan(0);
+      expect(body.errors![0].message).toMatch(/Cannot transition|cancelled/i);
     });
   });
 
@@ -251,6 +305,46 @@ describe('Security audit (e2e)', () => {
         { id: restaurantId },
       );
       expectGqlOk(body);
+    });
+
+    it('reviewsByRestaurant ne divulgue ni auteur, ni commande, ni livreur', async () => {
+      const restaurants = await gql<{
+        searchRestaurants: { items: Array<{ id: string }> };
+      }>(
+        app,
+        `query { searchRestaurants(page: 1, limit: 20) { items { id } } }`,
+      );
+      expectGqlOk(restaurants);
+
+      for (const { id } of restaurants.data.searchRestaurants.items) {
+        const body = await gql<{
+          reviewsByRestaurant: {
+            items: Array<{
+              author: unknown;
+              order: unknown;
+              driver: unknown;
+            }>;
+          };
+        }>(
+          app,
+          `query Reviews($id: ID!) {
+            reviewsByRestaurant(restaurantId: $id, page: 1, limit: 20) {
+              items {
+                author { phone email }
+                order { deliveryAddress deliveryLatitude }
+                driver { phone }
+              }
+            }
+          }`,
+          { id },
+        );
+        expectGqlOk(body);
+        for (const review of body.data.reviewsByRestaurant.items) {
+          expect(review.author).toBeNull();
+          expect(review.order).toBeNull();
+          expect(review.driver).toBeNull();
+        }
+      }
     });
   });
 

@@ -18,6 +18,14 @@ const reviewInclude = {
   driver: true,
 } as const;
 
+/**
+ * Requêtes publiques (sans auth) : jamais l'auteur, la commande ni le livreur —
+ * ils exposeraient téléphone, email, adresse et position GPS des clients.
+ */
+const publicReviewInclude = {
+  restaurant: true,
+} as const;
+
 @Injectable()
 export class ReviewsService {
   constructor(private readonly prisma: PrismaService) {}
@@ -137,7 +145,7 @@ export class ReviewsService {
       (args) =>
         this.prisma.review.findMany({
           where,
-          include: reviewInclude,
+          include: publicReviewInclude,
           orderBy: { createdAt: 'desc' },
           skip: args.skip,
           take: args.take,
@@ -157,7 +165,7 @@ export class ReviewsService {
       (args) =>
         this.prisma.review.findMany({
           where,
-          include: reviewInclude,
+          include: publicReviewInclude,
           orderBy: { createdAt: 'desc' },
           skip: args.skip,
           take: args.take,
@@ -170,7 +178,7 @@ export class ReviewsService {
   async findOne(id: string): Promise<Review> {
     const review = await this.prisma.review.findUnique({
       where: { id },
-      include: reviewInclude,
+      include: publicReviewInclude,
     });
 
     if (!review) {

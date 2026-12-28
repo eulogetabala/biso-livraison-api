@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { OrderStatus, Prisma } from '@prisma/client';
+import { NOT_DELETED } from '../../common/utils/deleted-user.util';
 import { PrismaService } from '../../prisma/prisma.service';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { partnerOrderRestaurantFilter } from '../../common/utils/partner-scope.util';
@@ -53,16 +54,18 @@ export class StatisticsService {
       }),
       partnerScope.restaurantId
         ? Promise.resolve(0)
-        : this.prisma.user.count({ where: { role: 'DRIVER' } }),
+        : this.prisma.user.count({ where: { role: 'DRIVER', ...NOT_DELETED } }),
       this.prisma.order.count({
         where: { status: OrderStatus.PENDING, ...dateWhere },
       }),
       partnerScope.restaurantId
         ? Promise.resolve(0)
-        : this.prisma.driverProfile.count(),
+        : this.prisma.driverProfile.count({ where: { user: NOT_DELETED } }),
       partnerScope.restaurantId
         ? Promise.resolve(0)
-        : this.prisma.driverProfile.count({ where: { isAvailable: true } }),
+        : this.prisma.driverProfile.count({
+            where: { isAvailable: true, user: NOT_DELETED },
+          }),
     ]);
 
     const totalRevenue = revenueAgg._sum.grandTotal ?? 0;

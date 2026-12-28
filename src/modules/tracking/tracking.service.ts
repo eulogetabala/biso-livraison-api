@@ -59,9 +59,12 @@ export class TrackingService {
       throw new NotFoundException(`Delivery ${deliveryId} not found`);
     }
 
+    // Un PARTNER ne voit que les livraisons des commandes de SON restaurant.
     const isStaff =
       currentUser.role === UserRole.ADMIN ||
-      currentUser.role === UserRole.PARTNER;
+      (currentUser.role === UserRole.PARTNER &&
+        !!currentUser.partnerRestaurantId &&
+        delivery.order?.restaurantId === currentUser.partnerRestaurantId);
     const isDriver = delivery.driverId === currentUser.id;
     const isClient =
       delivery.order?.userId === currentUser.id ||

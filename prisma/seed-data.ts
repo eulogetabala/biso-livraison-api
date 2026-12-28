@@ -217,6 +217,8 @@ export const MARKET_PRODUCTS = [
 ].map((p) => ({
   id: p.id,
   kind: 'SIMPLE_PRODUCT' as const,
+  // Un produit simple n'appartient jamais à un restaurant (cf. OrdersService.resolveItems)
+  restaurantId: null,
   name: p.name,
   description: p.name,
   price: p.price,

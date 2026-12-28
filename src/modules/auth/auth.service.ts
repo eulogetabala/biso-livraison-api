@@ -3,6 +3,13 @@ import { JwtService } from '@nestjs/jwt';
 import { PrismaService } from '../../prisma/prisma.service';
 import { LoginInput } from './dto/login.input';
 import * as bcrypt from 'bcrypt';
+import { congoPhoneLookupVariants } from '../../common/utils/phone.util';
+
+/**
+ * Hash factice comparé quand le numéro est inconnu : le temps de réponse reste
+ * le même que pour un mauvais mot de passe (pas d'énumération par timing).
+ */
+const DUMMY_HASH = bcrypt.hashSync('biso-dummy-password-for-timing', 10);
 
 export interface LoginResult {
   accessToken: string;
@@ -61,17 +68,18 @@ export class AuthService {
   }
 
   async validateUser(input: LoginInput) {
-    const user = await this.prisma.user.findUnique({
-      where: { phone: input.phone },
+    // « 06 123 45 67 », « +242061234567 » et l'ancien format « +24261234567 »
+    // désignent le même compte.
+    const user = await this.prisma.user.findFirst({
+      where: { phone: { in: congoPhoneLookupVariants(input.phone) } },
     });
 
-    if (!user) {
-      throw new UnauthorizedException('Invalid credentials');
-    }
+    const passwordValid = await bcrypt.compare(
+      input.password,
+      user?.password ?? DUMMY_HASH,
+    );
 
-    const passwordValid = await bcrypt.compare(input.password, user.password);
-
-    if (!passwordValid) {
+    if (!user || !passwordValid) {
       throw new UnauthorizedException('Invalid credentials');
     }
 

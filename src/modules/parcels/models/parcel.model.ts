@@ -31,6 +31,21 @@ export class ParcelModel {
   @Field()
   receiverAddress: string;
 
+  @Field(() => Float, { nullable: true })
+  receiverLatitude?: number;
+
+  @Field(() => Float, { nullable: true })
+  receiverLongitude?: number;
+
+  @Field({ nullable: true })
+  pickupAddress?: string;
+
+  @Field(() => Float, { nullable: true })
+  pickupLatitude?: number;
+
+  @Field(() => Float, { nullable: true })
+  pickupLongitude?: number;
+
   @Field({ nullable: true })
   description?: string;
 

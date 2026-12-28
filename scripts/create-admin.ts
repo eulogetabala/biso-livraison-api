@@ -23,7 +23,14 @@ const prisma = new PrismaClient({
 });
 
 async function main() {
-  const password = process.env.ADMIN_PASSWORD ?? 'Admin123!';
+  // Plus de mot de passe par défaut : il était public (dépôt + bundle dashboard).
+  const password = process.env.ADMIN_PASSWORD;
+  if (!password || password.length < 12 || password === 'Admin123!') {
+    throw new Error(
+      'Définissez ADMIN_PASSWORD (12 caractères minimum, pas le mot de passe de démo). ' +
+        'Ex. : ADMIN_PASSWORD="…" npm run create-admin',
+    );
+  }
   const phone = (process.env.ADMIN_PHONE ?? '+242065644299').trim().replace(/\s+/g, '');
   const passwordHash = await bcrypt.hash(password, 10);
   const isSeedAdmin = phone === '+242065644299';
@@ -44,13 +51,14 @@ async function main() {
       firstName: process.env.ADMIN_FIRST_NAME ?? 'Admin',
       lastName: process.env.ADMIN_LAST_NAME ?? 'Biso',
       password: passwordHash,
+      passwordChangedAt: new Date(),
       role: UserRole.ADMIN,
       phoneVerified: true,
     },
   });
 
   console.log(`Admin prêt : ${admin.phone} (role ${admin.role})`);
-  console.log(`Mot de passe : ${password}`);
+  console.log('Mot de passe mis à jour (non affiché). Les anciennes sessions sont révoquées.');
 }
 
 main()

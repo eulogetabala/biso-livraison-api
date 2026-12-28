@@ -1,5 +1,5 @@
 import { Field, InputType } from '@nestjs/graphql';
-import { IsNotEmpty, IsString, Matches, MinLength } from 'class-validator';
+import { IsNotEmpty, IsString, Matches, MaxLength, MinLength } from 'class-validator';
 
 @InputType()
 export class ResetPasswordInput {
@@ -22,5 +22,6 @@ export class ResetPasswordInput {
   @Field()
   @IsString()
   @MinLength(6)
+  @MaxLength(72) // bcrypt ignore silencieusement au-delà de 72 octets
   password: string;
 }

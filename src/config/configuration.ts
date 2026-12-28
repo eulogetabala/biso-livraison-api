@@ -36,6 +36,11 @@ export interface AppConfig {
   redis: {
     url: string;
   };
+  routing: {
+    googleApiKey: string;
+    osrmUrl: string;
+    osrmDurationFactor: number;
+  };
   firebase: {
     projectId: string;
     clientEmail: string;
@@ -89,7 +94,7 @@ export default (): AppConfig => {
     jwt: {
       secret: jwtSecret,
       refreshSecret: process.env.JWT_REFRESH_SECRET ?? '',
-      expiresIn: (process.env.JWT_EXPIRES_IN ?? '15m') as JwtExpiresIn,
+      expiresIn: (process.env.JWT_EXPIRES_IN ?? '30d') as JwtExpiresIn,
     },
     mail: {
       host: process.env.SMTP_HOST ?? '',
@@ -102,6 +107,18 @@ export default (): AppConfig => {
     redis: {
       url: process.env.REDIS_URL ?? 'redis://localhost:6379',
     },
+    routing: {
+      googleApiKey: process.env.GOOGLE_ROUTES_API_KEY ?? '',
+      // Le serveur de démonstration OSRM n'est pas prévu pour la production :
+      // il ne sert de valeur par défaut qu'en développement.
+      osrmUrl: (
+        process.env.ROUTING_URL ??
+        (nodeEnv === 'production' ? '' : 'https://router.project-osrm.org')
+      ).replace(/\/+$/, ''),
+      // OSRM suppose une circulation fluide (~45 km/h à Brazzaville). Google Maps
+      // annonce 3 à 4 fois plus, bouchons compris : à recaler sur des courses réelles.
+      osrmDurationFactor: parseFloat(process.env.ROUTING_DURATION_FACTOR ?? '3'),
+    },
     firebase: {
       projectId: process.env.FIREBASE_PROJECT_ID ?? '',
       clientEmail: process.env.FIREBASE_CLIENT_EMAIL ?? '',
@@ -113,9 +130,11 @@ export default (): AppConfig => {
       fromNumber: process.env.TWILIO_FROM_NUMBER ?? '',
       verifyServiceSid: process.env.TWILIO_VERIFY_SERVICE_SID ?? '',
       verifyFriendlyName: process.env.TWILIO_VERIFY_FRIENDLY_NAME ?? 'Biso Livraison',
+      // Code universel « 123456 » : opt-in explicite uniquement, et jamais en
+      // production. Ne plus le déduire de NODE_ENV : un déploiement oubliant
+      // NODE_ENV permettait sinon de réinitialiser le mot de passe de n'importe qui.
       allowTestOtp:
-        process.env.ALLOW_TEST_OTP === 'true' ||
-        (process.env.NODE_ENV ?? 'development') !== 'production',
+        process.env.ALLOW_TEST_OTP === 'true' && nodeEnv !== 'production',
     },
     uploads: {
       directory: process.env.UPLOAD_DIR ?? 'public/uploads',

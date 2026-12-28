@@ -30,5 +30,7 @@ RUN mkdir -p public/uploads /var/data/uploads
 
 EXPOSE 3001
 
-# Schéma DB puis démarrage (pas de migrations versionnées pour l’instant)
-CMD ["sh", "-c", "npx prisma db push && node dist/main.js"]
+COPY scripts/migrate-deploy.sh ./scripts/migrate-deploy.sh
+
+# Migrations versionnées (prisma/migrations) puis démarrage
+CMD ["sh", "-c", "sh scripts/migrate-deploy.sh && node dist/main.js"]

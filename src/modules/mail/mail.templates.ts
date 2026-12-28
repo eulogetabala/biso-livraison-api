@@ -1,3 +1,6 @@
+import { escapeHtml } from '../../common/utils/html.util';
+import { formatFcfa } from '../../common/utils/money.util';
+
 export type NotificationMailKind = 'ORDER' | 'DELIVERY' | 'PAYMENT';
 
 export interface NotificationMailData {
@@ -24,9 +27,9 @@ export function renderNotificationEmail(input: NotificationMailData): {
   const appName = 'Biso Livraison';
 
   const metaRows = [
-    orderId ? `<tr><td>Commande</td><td>#${orderId.slice(0, 8)}</td></tr>` : '',
+    orderId ? `<tr><td>Commande</td><td>#${escapeHtml(orderId.slice(0, 8))}</td></tr>` : '',
     amount !== undefined
-      ? `<tr><td>Montant</td><td>${amount.toFixed(2)} €</td></tr>`
+      ? `<tr><td>Montant</td><td>${formatFcfa(amount)}</td></tr>`
       : '',
   ].join('');
 
@@ -36,7 +39,7 @@ export function renderNotificationEmail(input: NotificationMailData): {
     message,
     '',
     orderId ? `Commande : ${orderId}` : '',
-    amount !== undefined ? `Montant : ${amount.toFixed(2)} €` : '',
+    amount !== undefined ? `Montant : ${formatFcfa(amount)}` : '',
     '',
     'Merci de votre confiance,',
     `L'équipe ${appName}`,
@@ -63,8 +66,8 @@ export function renderNotificationEmail(input: NotificationMailData): {
           </tr>
           <tr>
             <td style="padding:28px">
-              <h1 style="margin:0 0 12px;font-size:20px;color:#111827">${subject}</h1>
-              <p style="margin:0 0 20px;font-size:14px;line-height:1.6;color:#374151">${message}</p>
+              <h1 style="margin:0 0 12px;font-size:20px;color:#111827">${escapeHtml(subject)}</h1>
+              <p style="margin:0 0 20px;font-size:14px;line-height:1.6;color:#374151">${escapeHtml(message)}</p>
               ${
                 metaRows
                   ? `<table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background:#f9fafb;border-radius:12px;padding:12px 16px">

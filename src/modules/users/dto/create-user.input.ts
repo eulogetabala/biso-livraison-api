@@ -38,4 +38,10 @@ export class CreateUserInput {
     message: 'phone must be a valid phone number',
   })
   phone: string;
+
+  /** Jeton renvoyé par `verifyPhone` : prouve la possession du numéro. */
+  @Field()
+  @IsString()
+  @IsNotEmpty()
+  verificationToken: string;
 }

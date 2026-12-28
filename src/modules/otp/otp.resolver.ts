@@ -6,6 +6,7 @@ import { RequestOtpInput } from './dto/request-otp.input';
 import { ResetPasswordInput } from './dto/reset-password.input';
 import { VerifyOtpInput } from './dto/verify-otp.input';
 import { OtpRequestResult } from './models/otp-request-result.model';
+import { PhoneVerificationResult } from './models/phone-verification-result.model';
 
 @Resolver()
 export class OtpResolver {
@@ -21,6 +22,13 @@ export class OtpResolver {
   @Throttle(THROTTLE_OTP)
   verifyOtp(@Args('input') input: VerifyOtpInput) {
     return this.otpService.verifyOtp(input);
+  }
+
+  /** Vérifie le code et renvoie un jeton exigé par `createUser` / changement de numéro. */
+  @Mutation(() => PhoneVerificationResult)
+  @Throttle(THROTTLE_OTP)
+  verifyPhone(@Args('input') input: VerifyOtpInput) {
+    return this.otpService.verifyPhone(input);
   }
 
   @Mutation(() => Boolean)

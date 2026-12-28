@@ -7,12 +7,18 @@ import { join } from 'path';
 import { writeFileSync, mkdirSync, existsSync } from 'fs';
 import { AppModule } from './app.module';
 import { LoggingInterceptor } from './common/interceptors/logging.interceptor';
+import { securityHeaders } from './common/security-headers.middleware';
 import { buildSwaggerDocument } from './common/swagger/swagger.config';
 import { AppConfig } from './config/configuration';
 
 async function bootstrap() {
   const app = await NestFactory.create<NestExpressApplication>(AppModule);
   app.enableShutdownHooks();
+
+  // Derrière le proxy Render, sans ceci req.ip vaut l'IP du proxy : tous les
+  // utilisateurs partagent alors le même quota du rate-limiter (login, OTP, GPS).
+  // TRUST_PROXY = nombre de proxys de confiance devant l'app (1 sur Render).
+  app.set('trust proxy', parseInt(process.env.TRUST_PROXY ?? '1', 10));
 
   const configService = app.get(ConfigService<AppConfig>);
   const uploads = configService.getOrThrow<AppConfig['uploads']>('uploads');
@@ -21,6 +27,13 @@ async function bootstrap() {
     .split(',')
     .map((origin) => origin.trim())
     .filter(Boolean);
+
+  app.disable('x-powered-by');
+  app.use(
+    securityHeaders(
+      configService.getOrThrow<AppConfig['app']>('app').isProduction,
+    ),
+  );
 
   app.enableCors({
     origin: corsOrigins,

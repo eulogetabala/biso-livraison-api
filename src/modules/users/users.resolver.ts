@@ -1,6 +1,6 @@
 import { UseGuards } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
-import { Args, Mutation, Query, Resolver } from '@nestjs/graphql';
+import { Args, ID, Mutation, Query, Resolver } from '@nestjs/graphql';
 import { UserRole } from '@prisma/client';
 import { THROTTLE_REGISTER } from '../../common/constants/throttle.constants';
 import { UsersService } from './users.service';
@@ -98,6 +98,20 @@ export class UsersResolver {
   @Roles(UserRole.ADMIN)
   adminSetUserBlocked(@Args('input') input: AdminSetUserBlockedInput) {
     return this.usersService.adminSetBlocked(input.userId, input.isBlocked);
+  }
+
+  @Mutation(() => UserModel)
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.ADMIN)
+  adminDeleteClient(@Args('userId', { type: () => ID }) userId: string) {
+    return this.usersService.adminDeleteClient(userId);
+  }
+
+  @Mutation(() => UserModel)
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.ADMIN)
+  adminDeleteDriver(@Args('driverId', { type: () => ID }) driverId: string) {
+    return this.usersService.adminDeleteDriver(driverId);
   }
 
   @Mutation(() => UserModel)

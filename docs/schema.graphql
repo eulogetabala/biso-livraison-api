@@ -17,6 +17,9 @@ type ActiveDeliveryTrackingModel {
   driverLatitude: Float
   driverLongitude: Float
   driverPhone: String
+
+  """Seconds since the driver GPS position was received"""
+  locationAgeSeconds: Int
   locationUpdatedAt: DateTime
   orderId: ID
   orderStatus: OrderStatus
@@ -143,7 +146,12 @@ input CreateOrderItemInput {
 
 input CreateParcelInput {
   description: String
+  pickupAddress: String
+  pickupLatitude: Float
+  pickupLongitude: Float
   receiverAddress: String!
+  receiverLatitude: Float
+  receiverLongitude: Float
   receiverName: String!
   receiverPhone: String!
   weight: Float
@@ -184,6 +192,7 @@ input CreateUserInput {
   lastName: String!
   password: String!
   phone: String!
+  verificationToken: String!
 }
 
 type CuisineTypeConfigModel {
@@ -229,6 +238,21 @@ type DeliveryModel {
   updatedAt: DateTime!
 }
 
+"""Road route from the live driver position to the delivery point"""
+type DeliveryRouteModel {
+  """
+  Travel time to the delivery point, pickup included. Null when that point is unknown
+  """
+  arrivalDurationSeconds: Int
+
+  """Road distance to the next stop"""
+  nextStopDistanceMeters: Int!
+
+  """Travel time to the next stop"""
+  nextStopDurationSeconds: Int!
+  path: [RoutePointModel!]!
+}
+
 """Current status of a delivery"""
 enum DeliveryStatus {
   ASSIGNED
@@ -238,6 +262,8 @@ enum DeliveryStatus {
 }
 
 type DriverLocationModel {
+  """Seconds since this GPS position was received"""
+  ageSeconds: Int!
   deliveryId: ID
   driverId: ID!
   id: ID!
@@ -250,6 +276,7 @@ type DriverModel {
   createdAt: DateTime!
   id: ID!
   isAvailable: Boolean!
+  isBusy: Boolean
   rating: Float!
   reviewCount: Int!
   updatedAt: DateTime!
@@ -377,6 +404,8 @@ type Mutation {
   addTrackingEvent(input: AddTrackingEventInput!): TrackingEventModel!
   adminCreateDriver(input: AdminCreateDriverInput!): DriverModel!
   adminCreatePartner(input: AdminCreatePartnerInput!): UserModel!
+  adminDeleteClient(userId: ID!): UserModel!
+  adminDeleteDriver(driverId: ID!): UserModel!
   adminSetDriverAvailability(input: AdminSetDriverAvailabilityInput!): DriverModel!
   adminSetUserBlocked(input: AdminSetUserBlockedInput!): UserModel!
   adminUpdateDriver(input: AdminUpdateDriverInput!): DriverModel!
@@ -428,6 +457,7 @@ type Mutation {
   upsertMarketCategory(input: UpsertMarketCategoryInput!): MarketCategoryModel!
   upsertMenuItemSupplement(input: UpsertMenuItemSupplementInput!): MenuItemSupplementModel!
   verifyOtp(input: VerifyOtpInput!): Boolean!
+  verifyPhone(input: VerifyOtpInput!): PhoneVerificationResult!
 }
 
 type NotificationModel {
@@ -555,7 +585,12 @@ type ParcelModel {
   delivery: DeliveryModel
   description: String
   id: ID!
+  pickupAddress: String
+  pickupLatitude: Float
+  pickupLongitude: Float
   receiverAddress: String!
+  receiverLatitude: Float
+  receiverLongitude: Float
   receiverName: String!
   receiverPhone: String!
   sender: UserModel
@@ -598,6 +633,12 @@ enum PaymentStatus {
   PENDING
 }
 
+type PhoneVerificationResult {
+  expiresIn: Int!
+  phone: String!
+  verificationToken: String!
+}
+
 type Query {
   activeCuisineTypes: [CuisineTypeConfigModel!]!
   activeDeliveriesTracking: [ActiveDeliveryTrackingModel!]!
@@ -612,6 +653,18 @@ type Query {
   dailyUserRegistrations(range: UserStatisticsRangeInput): [DailyUserRegistrationsModel!]!
   deliveries(limit: Int = 20, page: Int = 1): PaginatedDeliveryModel!
   deliveryByOrder(orderId: ID!): DeliveryModel!
+
+  """
+  Null when the driver position is missing or too old, or no road route exists
+  """
+  deliveryRoute(
+    deliveryId: ID!
+
+    """
+    True when the route is drawn on a Google map. Google routes may not be shown on any other map
+    """
+    onGoogleMap: Boolean! = false
+  ): DeliveryRouteModel
   driver(id: ID!): DriverModel!
   driverLocation(driverId: ID!): DriverLocationModel!
   driverLocations: [DriverLocationModel!]!
@@ -717,6 +770,11 @@ type ReviewModel {
   restaurantId: ID
   updatedAt: DateTime!
   userId: ID!
+}
+
+type RoutePointModel {
+  latitude: Float!
+  longitude: Float!
 }
 
 input SearchMenuItemsInput {
@@ -858,11 +916,13 @@ input UpdateParcelStatusInput {
 
 input UpdateProfileInput {
   avatarUrl: String
+  currentPassword: String
   email: String
   firstName: String
   lastName: String
   password: String
   phone: String
+  phoneVerificationToken: String
 }
 
 input UpdateRestaurantInput {

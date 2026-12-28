@@ -35,6 +35,18 @@ const prisma = new PrismaClient({
 });
 
 async function main() {
+  // Le seed crée des comptes aux mots de passe connus (Admin123!, Partner123!…)
+  // et RÉINITIALISE ceux existants : interdit en production sauf opt-in explicite.
+  if (
+    process.env.NODE_ENV === 'production' &&
+    process.env.ALLOW_PRODUCTION_SEED !== 'true'
+  ) {
+    throw new Error(
+      'Seed refusé en production (comptes à mots de passe connus). ' +
+        'Utilisez `npm run create-admin` avec ADMIN_PASSWORD, ou ALLOW_PRODUCTION_SEED=true en connaissance de cause.',
+    );
+  }
+
   console.log('Seeding CMS, restaurants, menus, market products and drivers…');
 
   for (const category of MARKET_CATEGORIES) {

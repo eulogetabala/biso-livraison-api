@@ -10,6 +10,8 @@ export interface JwtPayload {
   phone: string;
   email: string | null;
   role: string;
+  /** Émis-à (secondes), ajouté par jsonwebtoken. */
+  iat?: number;
 }
 
 @Injectable()
@@ -40,11 +42,21 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
         role: true,
         isBlocked: true,
         partnerRestaurantId: true,
+        passwordChangedAt: true,
       },
     });
 
     if (!user || user.isBlocked) {
       throw new UnauthorizedException('Compte invalide ou bloqué');
+    }
+
+    // Jeton émis avant le dernier changement de mot de passe → révoqué.
+    // (Comparaison à la seconde : `iat` est en secondes.)
+    if (user.passwordChangedAt && payload.iat !== undefined) {
+      const changedAtSec = Math.floor(user.passwordChangedAt.getTime() / 1000);
+      if (payload.iat < changedAtSec) {
+        throw new UnauthorizedException('Session expirée, reconnectez-vous');
+      }
     }
 
     return {

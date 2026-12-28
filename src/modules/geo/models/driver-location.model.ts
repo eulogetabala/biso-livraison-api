@@ -1,4 +1,4 @@
-import { Field, Float, ID, ObjectType } from '@nestjs/graphql';
+import { Field, Float, ID, Int, ObjectType } from '@nestjs/graphql';
 
 @ObjectType()
 export class DriverLocationModel {
@@ -19,4 +19,9 @@ export class DriverLocationModel {
 
   @Field()
   updatedAt: Date;
+
+  @Field(() => Int, {
+    description: 'Seconds since this GPS position was received',
+  })
+  ageSeconds?: number;
 }

@@ -23,6 +23,13 @@ export class UpdateProfileInput {
   @MaxLength(72)
   password?: string;
 
+  /** Obligatoire pour changer de mot de passe. */
+  @Field({ nullable: true })
+  @IsOptional()
+  @IsString()
+  @MaxLength(72)
+  currentPassword?: string;
+
   @Field({ nullable: true })
   @IsOptional()
   @IsString()
@@ -43,8 +50,18 @@ export class UpdateProfileInput {
   })
   phone?: string;
 
+  /** Jeton `verifyPhone` du NOUVEAU numéro, obligatoire pour en changer. */
   @Field({ nullable: true })
   @IsOptional()
   @IsString()
+  phoneVerificationToken?: string;
+
+  @Field({ nullable: true })
+  @IsOptional()
+  @IsString()
+  @MaxLength(2048)
+  @Matches(/^(https?:\/\/|\/uploads\/)/, {
+    message: 'avatarUrl must be an http(s) URL or an uploaded file path',
+  })
   avatarUrl?: string;
 }

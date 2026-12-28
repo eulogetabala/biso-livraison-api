@@ -5,10 +5,10 @@ import {
   IsEnum,
   IsInt,
   IsNotEmpty,
-  IsNumber,
   IsOptional,
   IsString,
   IsUUID,
+  Max,
   Min,
   ValidateIf,
 } from 'class-validator';
@@ -36,8 +36,10 @@ export class CreateMenuItemInput {
   description?: string;
 
   @Field()
-  @IsNumber()
+  // FCFA : pas de sous-unité → montant entier uniquement.
+  @IsInt()
   @Min(0)
+  @Max(100_000_000)
   price: number;
 
   @Field(() => MenuItemCategory)

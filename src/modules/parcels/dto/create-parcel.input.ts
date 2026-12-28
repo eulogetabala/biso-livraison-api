@@ -1,5 +1,7 @@
 import { Field, Float, InputType } from '@nestjs/graphql';
 import {
+  IsLatitude,
+  IsLongitude,
   IsNotEmpty,
   IsNumber,
   IsOptional,
@@ -30,6 +32,36 @@ export class CreateParcelInput {
   @IsNotEmpty()
   @MaxLength(255)
   receiverAddress: string;
+
+  @Field(() => Float, { nullable: true })
+  @IsOptional()
+  @IsNumber()
+  @IsLatitude({ message: 'receiverLatitude must be between -90 and 90' })
+  receiverLatitude?: number;
+
+  @Field(() => Float, { nullable: true })
+  @IsOptional()
+  @IsNumber()
+  @IsLongitude({ message: 'receiverLongitude must be between -180 and 180' })
+  receiverLongitude?: number;
+
+  @Field({ nullable: true })
+  @IsOptional()
+  @IsString()
+  @MaxLength(255)
+  pickupAddress?: string;
+
+  @Field(() => Float, { nullable: true })
+  @IsOptional()
+  @IsNumber()
+  @IsLatitude({ message: 'pickupLatitude must be between -90 and 90' })
+  pickupLatitude?: number;
+
+  @Field(() => Float, { nullable: true })
+  @IsOptional()
+  @IsNumber()
+  @IsLongitude({ message: 'pickupLongitude must be between -180 and 180' })
+  pickupLongitude?: number;
 
   @Field({ nullable: true })
   @IsOptional()
